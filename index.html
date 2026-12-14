@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SuperCat Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: desk tool — catalog shelf on the left, folder listing on the right, one search bar across the top. */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --fg:#15202b; --muted:#5b6877; --line:#d6dde4;
+  --accent:#1d6a86; --accent-fg:#ffffff; --accent-soft:#e0eef3; --row-hover:#f3f7f9;
+  --arc:#8a5a10; --arc-soft:#f6ecd9; --del:#b4332c; --del-soft:#f8e3e1; --warn-bg:#fff6dc; --warn-line:#e9d39a;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --rh:30px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e141a; --panel:#141c24; --fg:#e2e8ee; --muted:#8c9aa8; --line:#26313c;
+  --accent:#5db4d1; --accent-fg:#06222c; --accent-soft:#163240; --row-hover:#1a242e;
+  --arc:#dca552; --arc-soft:#33280f; --del:#ef7a71; --del-soft:#3a1d1b; --warn-bg:#2a2410; --warn-line:#5a4a1c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e141a; --panel:#141c24; --fg:#e2e8ee; --muted:#8c9aa8; --line:#26313c;
+  --accent:#5db4d1; --accent-fg:#06222c; --accent-soft:#163240; --row-hover:#1a242e;
+  --arc:#dca552; --arc-soft:#33280f; --del:#ef7a71; --del-soft:#3a1d1b; --warn-bg:#2a2410; --warn-line:#5a4a1c; color-scheme:dark}
+
+html,body{height:100%}
+body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 var(--f-body);display:flex;flex-direction:column;
+  padding-inline:16px;padding-block:12px;box-sizing:border-box;gap:12px;overflow:hidden}
+*{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.num{font-variant-numeric:tabular-nums}
+
+/* top bar */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.brand{display:flex;align-items:center;gap:8px;font:600 19px/1 var(--f-display);letter-spacing:.01em;white-space:nowrap}
+.brand svg{color:var(--accent)}
+.search{flex:1 1 360px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.search input[type=search]{flex:1 1 220px;min-width:0;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.search select{height:36px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:0 8px}
+.chk{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;white-space:nowrap;cursor:pointer}
+.actions{display:flex;gap:8px}
+.btn{height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:500}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* main split */
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:12px}
+.side,.pane{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:0;min-width:0;display:flex;flex-direction:column}
+.side-h{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px 6px;font:600 11px/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tree{flex:1;overflow:auto;padding:0 4px 8px}
+.side-f{border-top:1px solid var(--line);padding:8px 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.side-f .libbtns{display:flex;gap:6px}
+.side-f .btn{height:28px;padding:0 10px;font-size:12px;flex:1;justify-content:center}
+.tn{display:flex;align-items:center;gap:4px;height:26px;padding-right:6px;border-radius:4px;cursor:pointer;white-space:nowrap;user-select:none}
+.tn:hover{background:var(--row-hover)}
+.tn.on{background:var(--accent-soft);color:var(--fg);font-weight:500}
+.tn .tw{width:16px;flex:none;text-align:center;color:var(--muted);font-size:10px}
+.tn .lbl{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.tn .ct{color:var(--muted);font-size:11px;font-family:var(--f-mono)}
+.tn.cat{font-weight:600;height:30px;margin-top:4px}
+.tn .x{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 4px;font-size:15px;line-height:1;visibility:hidden}
+.tn:hover .x,.tn .x:focus-visible{visibility:visible}
+.tn .x:hover{color:var(--fg)}
+.ico{width:15px;height:15px;flex:none}
+.i-dir{color:var(--accent)} .i-arc{color:var(--arc)} .i-file{color:var(--muted)} .i-disk{color:var(--fg)}
+
+/* pane */
+.banner{margin:10px 12px 0;padding:8px 12px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:6px;font-size:13px}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:10px 12px 0;font-size:13px;min-width:0}
+.crumbs button{border:0;background:none;padding:2px 4px;border-radius:4px;cursor:pointer;color:var(--accent);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumbs button:hover{background:var(--accent-soft)}
+.crumbs .sep{color:var(--muted)}
+.crumbs .here{padding:2px 4px;font-weight:600}
+.summary{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px 16px 10px;color:var(--muted);font-size:12.5px;border-bottom:1px solid var(--line)}
+.summary b{color:var(--fg);font-weight:500;font-family:var(--f-mono);font-size:12px}
+details.hdr{padding:0 16px;font-size:12.5px;color:var(--muted)}
+details.hdr summary{cursor:pointer;padding:6px 0}
+.hdr dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 14px;margin:0 0 10px}
+.hdr dt{color:var(--muted)} .hdr dd{margin:0;font-family:var(--f-mono);font-size:12px;color:var(--fg);overflow-wrap:anywhere}
+
+.colhead,.row{display:grid;align-items:center;gap:12px;padding:0 12px}
+.g-folder{grid-template-columns:minmax(0,1fr) 96px 92px 76px 30px}
+.g-search{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 96px 92px 30px}
+.colhead{height:32px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.colhead button{border:0;background:none;padding:0;cursor:pointer;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;text-transform:inherit}
+.colhead button.r,.row .r{text-align:right}
+.colhead button[aria-sort]{color:var(--fg)}
+.vlist{flex:1;overflow:auto;position:relative;min-height:0}
+.vspace{position:relative}
+.row{position:absolute;left:0;right:0;height:var(--rh);border-bottom:1px solid transparent;cursor:default;white-space:nowrap}
+.row:hover{background:var(--row-hover)}
+.row.sel{background:var(--accent-soft)}
+.row.d{cursor:pointer}
+.row .nm{display:flex;align-items:center;gap:8px;min-width:0}
+.row .nm span{overflow:hidden;text-overflow:ellipsis}
+.row .sz,.row .dt{font-family:var(--f-mono);font-size:12px;font-variant-numeric:tabular-nums}
+.row .ty,.row .dt{color:var(--muted)}
+.row .ty{font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+.row .fo{display:flex;gap:6px;align-items:center;min-width:0;color:var(--muted);font-size:12.5px}
+.row .fo .p{overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.chip{flex:none;font-size:10.5px;padding:1px 6px;border-radius:3px;background:var(--accent-soft);color:var(--fg);max-width:20ch;overflow:hidden;text-overflow:ellipsis}
+.chip.arc{background:var(--arc-soft);color:var(--arc)}
+mark{background:transparent;color:var(--accent);font-weight:600}
+.act{display:flex;justify-content:center}
+.act button{width:26px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:none;color:var(--muted);cursor:pointer;opacity:0}
+.row:hover .act button,.row.sel .act button,.row:focus-within .act button,.act button:focus-visible,.row.del .act button{opacity:1}
+.act button:hover{background:var(--del-soft);color:var(--del)}
+.row.del .act button:hover{background:var(--accent-soft);color:var(--accent)}
+@media (hover:none){.act button{opacity:.7}}
+.row.del .nm span,.row.del .sz,.row.del .dt,.row.del .ty,.row.del .fo .p{text-decoration:line-through;text-decoration-color:var(--del)}
+.row.del>:not(.act),.tn.del .lbl{opacity:.5}
+.tn.del .lbl{text-decoration:line-through;text-decoration-color:var(--del)}
+.delnote{color:var(--del)}
+.catnote{flex-basis:100%;color:var(--fg);font-style:italic}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline}
+.toast button{margin-left:12px;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.empty{padding:40px 16px;text-align:center;color:var(--muted)}
+.status{display:flex;align-items:center;gap:10px;min-height:38px;padding:6px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.status code{font-family:var(--f-mono);color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.status .btn{height:26px;padding:0 10px;font-size:12px}
+
+.drop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 80%,transparent);z-index:10}
+.drop div{border:2px dashed var(--accent);border-radius:12px;padding:40px 56px;background:var(--panel);font:600 18px var(--f-display)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13px;z-index:11;max-width:calc(100% - 32px)}
+
+@media (max-width:760px){
+  body{overflow:auto;height:auto;min-height:100%}
+  .main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(420px,1fr)}
+  .side{max-height:240px}
+  .g-folder{grid-template-columns:minmax(0,1fr) 80px 30px}
+  .g-search{grid-template-columns:minmax(0,1fr) 80px 30px}
+  .g-folder>:nth-child(3),.g-folder>:nth-child(4),.g-search>:nth-child(2),.g-search>:nth-child(4){display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dir" viewBox="0 0 16 16"><path fill="currentColor" d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.4l1.5 1.6H13A1.5 1.5 0 0 1 14.5 5v7.5A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+  <symbol id="i-arc" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1.5h10A1.5 1.5 0 0 1 14.5 3v10a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 13V3A1.5 1.5 0 0 1 3 1.5zm4 1v1.5h2V2.5zm0 1.5v1.5h2V4zm0 1.5V7h2V5.5zM6.5 8v3.5h3V8z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.2" d="M3.5 1.6h5.6l3.4 3.4v9.4h-9z M9 1.6V5h3.5"/></symbol>
+  <symbol id="i-del" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M5.5 3 2.5 6l3 3M2.5 6h7a4 4 0 0 1 0 8H7"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><svg class="ico" style="width:20px;height:20px"><use href="#i-disk"/></svg>SuperCat Viewer</div>
+  <div class="search" role="search">
+    <label for="q" class="vh">Search</label>
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search names · several words = all must match · * and ? wildcards">
+    <label for="scope" class="vh">Search in</label>
+    <select id="scope"><option value="all">All catalogs</option><option value="cat">This catalog</option><option value="dir">This folder</option></select>
+    <label class="chk"><input id="fullpath" type="checkbox"> Match full path</label>
+    <label class="chk"><input id="showDel" type="checkbox" checked> Show deleted</label>
+  </div>
+  <div class="actions">
+    <label class="btn primary" for="fileIn">Open .idx files</label>
+    <label class="btn" for="dirIn">Open folder</label>
+    <input id="fileIn" class="vh" type="file" accept=".idx,.IDX,text/plain" multiple>
+    <input id="dirIn" class="vh" type="file" webkitdirectory multiple>
+  </div>
+</header>
+
+<div class="main">
+  <aside class="side" aria-label="Catalogs">
+    <div class="side-h"><span>Catalogs</span><span id="catCount" class="num"></span></div>
+    <div class="tree" id="tree" role="tree"></div>
+    <div class="side-f">
+      <div class="libbtns">
+        <button type="button" class="btn" id="exportLib" title="Save all catalogs and delete marks to one file">Export library</button>
+        <label class="btn" for="importIn" title="Load a library file saved with Export library">Import library</label>
+        <input id="importIn" class="vh" type="file" accept=".scvlib,.gz,.json">
+      </div>
+      <label class="chk"><input id="persist" type="checkbox" checked> Keep catalogs in this browser</label>
+    </div>
+  </aside>
+  <section class="pane" aria-label="Listing">
+    <div class="banner" id="banner" hidden>This is an example catalog. Open your own .idx files (or drop them anywhere on the page) to replace it. They are read in your browser and never uploaded.</div>
+    <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
+    <div class="summary num" id="summary"></div>
+    <div id="hdrBox"></div>
+    <div class="colhead" id="colhead"></div>
+    <div class="vlist" id="list" tabindex="-1"><div class="vspace" id="space"></div></div>
+    <div class="status" id="status"><span>Click a file to see its full original path.</span></div>
+  </section>
+</div>
+<div class="drop" id="drop" hidden><div>Drop .idx files to open them</div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ---------- SuperCat .idx parser ----------
+   Format (SuperCat 4.x, plain text, CRLF):
+     <Key value             header lines (Disktype, Serial, Freespace, Totalspace, Version, Startdir, …, DiskLabel)
+     <full path>/<bytes>/<DD.MM.YYYY>[>comment]
+   Entries inside archives look like  ...\x.zip\inner.txt/123/01.02.2004>Found in zipfile: x.zip
+   and the archive itself is listed separately as a normal file line. */
+// date written in the Windows regional format of the PC that made the catalog: 17.05.2002, 2002/05/17, 05/17/2002, 17-05-2002 …
+const ENTRY=/^(.*)\/(\d+)\/(\d{1,4})[.\/-](\d{1,2})[.\/-](\d{1,4})(?:>(.*))?$/;
+function dateOrder(lines){
+  let d=0,mo=0,n=0,dot=false;
+  for(const line of lines){
+    if(!line||line[0]==="<")continue;
+    const m=ENTRY.exec(line);if(!m)continue;
+    if(m[3].length===4)return"YMD";
+    if(line.slice(m.index+m[1].length).includes("."))dot=true;
+    if(+m[3]>12)d++;if(+m[4]>12)mo++;
+    if(++n>20000)break;
+  }
+  return !dot&&mo&&!d?"MDY":"DMY";
+}
+function toT(m,order){
+  let y,mo,d;
+  if(order==="YMD"){y=+m[3];mo=+m[4];d=+m[5]}else if(order==="MDY"){mo=+m[3];d=+m[4];y=+m[5]}else{d=+m[3];mo=+m[4];y=+m[5]}
+  if(y<100)y+=y<50?2000:1900;
+  return y*10000+mo*100+d;
+}
+const ARC=/\.(zip|jar|rar|cab|7z|arj|lzh|tar|gz|tgz)$/i;
+const utf8=new TextDecoder("utf-8",{fatal:true}), cp1252=new TextDecoder("windows-1252");
+
+function decode(buf){
+  const u=new Uint8Array(buf);
+  try{return utf8.decode(u)}catch(e){}
+  // mixed file: decode line by line, falling back to Windows-1252 for lines that are not valid UTF-8
+  const out=[];let s=0;
+  for(let i=0;i<=u.length;i++){
+    if(i===u.length||u[i]===10){
+      const seg=u.subarray(s,i);
+      try{out.push(utf8.decode(seg))}catch(e){out.push(cp1252.decode(seg))}
+      s=i+1;
+    }
+  }
+  return out.join("\n");
+}
+function looksLikeIdx(text){return /^<\w+/.test(text.slice(0,64))||ENTRY.test(text.slice(0,600).split(/\r?\n/)[0]||"")}
+
+function newDir(name,parent){return{n:name,p:parent,d:[],f:[],dm:new Map(),arcs:null,isArc:false,inArc:false,as:-1,at:0,tot:0,cnt:0,open:false}}
+
+function parseIdx(text,fileName){
+  const header={},root=newDir("",null);
+  const cat={name:fileName.replace(/\.idx$/i,""),file:fileName,header,root,files:[],dirs:[],bad:0,minT:99999999,maxT:0,example:false};
+  root.cat=cat;
+  let sd=null,sdl="";
+  const lines=text.split(/\r?\n/);
+  const order=dateOrder(lines);cat.dateOrder=order;
+  for(const line of lines){
+    if(!line)continue;
+    if(line[0]==="<"){const h=/^<(\w+) ?(.*)$/.exec(line);if(h){header[h[1]]=h[2].trim();continue}}
+    const m=ENTRY.exec(line);
+    if(!m){cat.bad++;continue}
+    if(sd===null){sd=(header.Startdir||"").replace(/[\\/]+$/,"");sdl=sd.toLowerCase()}
+    let p=m[1];
+    if(!cat.sep)cat.sep=p.includes("\\")?"\\":"/";
+    if(sd&&p.length>sd.length&&(p[sd.length]==="\\"||p[sd.length]==="/")&&p.slice(0,sd.length).toLowerCase()===sdl)p=p.slice(sd.length+1);
+    const isDir=/[\\/]$/.test(p);   // "…\Folder\/0/date" = folder entry (written by mkidx for empty folders)
+    const parts=p.split(/[\\/]+/).filter(Boolean);
+    if(!parts.length){if(!isDir)cat.bad++;continue}
+    const name=isDir?null:parts.pop();
+    let zip=null;
+    if(m[6]){const z=/^Found in zipfile:\s*(.+)$/i.exec(m[6]);if(z)zip=z[1].trim().toLowerCase()}
+    let dir=root;
+    for(const part of parts){
+      const k=part.toLowerCase();let c=dir.dm.get(k);
+      if(!c){
+        c=newDir(part,dir);
+        if(dir.arcs&&dir.arcs.has(k)){const af=dir.arcs.get(k);c.isArc=true;c.as=af.s;c.at=af.t;af.gone=true;dir.arcs.delete(k)}
+        dir.dm.set(k,c);dir.d.push(c);
+      }
+      if(zip&&k===zip)c.isArc=true;
+      dir=c;
+    }
+    if(isDir){dir.mt=toT(m,order);continue}
+    const size=+m[2],t=toT(m,order),k=name.toLowerCase();
+    if(ARC.test(name)){
+      const ex=dir.dm.get(k);
+      if(ex){ex.isArc=true;ex.as=size;ex.at=t;continue}
+      const f={n:name,l:k,s:size,t,p:dir};
+      (dir.arcs||(dir.arcs=new Map())).set(k,f);dir.f.push(f);continue;
+    }
+    dir.f.push({n:name,l:k,s:size,t,p:dir});
+  }
+  cat.startdir=sd||"";
+  finish(root,cat);
+  cat.marks=new Set();
+  recalc(cat);
+  return cat;
+}
+function finish(dir,cat){
+  dir.inArc=dir.p?(dir.p.isArc||dir.p.inArc):false;
+  dir.dm=null;dir.arcs=null;
+  if(dir.f.some(f=>f.gone))dir.f=dir.f.filter(f=>!f.gone);
+  for(const f of dir.f){
+    cat.files.push(f);
+    if(!dir.inArc&&!dir.isArc){if(f.t<cat.minT)cat.minT=f.t;if(f.t>cat.maxT)cat.maxT=f.t}
+  }
+  for(const c of dir.d){c.l=c.n.toLowerCase();cat.dirs.push(c);finish(c,cat)}
+}
+/* Totals and the "deleted" state. x = marked by the user, dx = marked or inside a marked folder.
+   Deleted items are left out of every total. */
+function recalc(cat){
+  (function walk(dir,anc){
+    dir.dx=anc||!!dir.x;
+    let tot=0,cnt=0,nd=0;
+    // inside a deleted folder everything is counted, so the folder still shows its own size
+    for(const f of dir.f){f.dx=dir.dx||!!f.x;if(f.x)nd++;if(!f.dx||dir.dx){tot+=f.s;cnt++}}
+    for(const c of dir.d){
+      walk(c,dir.dx);if(c.x)nd++;
+      if(c.dx&&!dir.dx)continue;
+      if(c.isArc){tot+=Math.max(c.as,0);cnt++}else{tot+=c.tot;cnt+=c.cnt}
+    }
+    dir.tot=tot;dir.cnt=cnt;dir.nd=nd;
+  })(cat.root,false);
+}
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtDate=t=>t?String(t%100).padStart(2,"0")+"."+String((t/100|0)%100).padStart(2,"0")+"."+(t/10000|0):"";
+function fmtSize(b){if(b<0)return"—";if(b<1024)return b+" B";const u=["KB","MB","GB","TB"];let i=-1;do{b/=1024;i++}while(b>=1024&&i<3);return(b<10?b.toFixed(1):Math.round(b))+" "+u[i]}
+const fmtInt=n=>n.toLocaleString("de-CH");
+function catOf(d){while(d.p)d=d.p;return d.cat}
+function relPath(d){if(d.rp!==undefined)return d.rp;return d.rp=d.p?(d.p.p?relPath(d.p)+"\\":"")+d.n:""}
+function relPathLower(d){if(d.rpl!==undefined)return d.rpl;return d.rpl=relPath(d).toLowerCase()}
+// paths are kept internally with "\\"; shown with the catalog's own separator ("/" for Mac/NAS catalogs)
+function showPath(cat,rel){return cat.sep==="/"?rel.replace(/\\/g,"/"):rel}
+function origPath(cat,rel){const sd=cat.startdir;rel=showPath(cat,rel);return sd?(rel?sd+(cat.sep||"\\")+rel:sd):rel}
+function ext(n){const i=n.lastIndexOf(".");return i>0&&i>n.length-8?n.slice(i+1).toUpperCase():""}
+function icon(kind){return`<svg class="ico i-${kind}"><use href="#i-${kind}"/></svg>`}
+let toastT;function toast(msg,action,fn){
+  const t=$("toast");t.innerHTML=esc(msg)+(action?`<button type="button">${esc(action)}</button>`:"");
+  if(action)t.querySelector("button").onclick=()=>{t.hidden=true;fn()};
+  t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,action?6000:2600)}
+
+/* ---------- state ---------- */
+const S={cats:[],dir:null,view:"folder",q:"",results:[],rows:[],sort:{k:"name",d:1},sel:null};
+
+/* ---------- storage (per-browser convenience, optional) ---------- */
+const DB={db:null,
+  async open(){try{this.db=await new Promise((res,rej)=>{const r=indexedDB.open("supercat-viewer",2);r.onupgradeneeded=()=>{const db=r.result;for(const n of["cats","marks"])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:"file"})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){this.db=null}},
+  tx(mode,st="cats"){return this.db.transaction(st,mode).objectStore(st)},
+  async marks(file){if(!this.db)return[];try{return await new Promise((res,rej)=>{const r=this.tx("readonly","marks").get(file);r.onsuccess=()=>res(r.result?r.result.keys:[]);r.onerror=()=>rej(r.error)})}catch(e){return[]}},
+  putMarks(file,keys){if(!this.db)return;try{const st=this.tx("readwrite","marks");keys.length?st.put({file,keys}):st.delete(file)}catch(e){}},
+  async all(){if(!this.db)return[];try{return await new Promise((res,rej)=>{const r=this.tx("readonly").getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error)})}catch(e){return[]}},
+  put(file,text){if(!this.db)return;try{this.tx("readwrite").put({file,text,added:Date.now()})}catch(e){}},
+  del(file){if(!this.db)return;try{this.tx("readwrite").delete(file)}catch(e){}},
+  clear(){if(!this.db)return;try{this.tx("readwrite").clear()}catch(e){}}
+};
+const texts=new Map();
+function persistOn(){return $("persist").checked}
+
+/* ---------- loading ---------- */
+async function addFiles(fileList){
+  const files=[...fileList].filter(f=>/\.idx$/i.test(f.name));
+  if(!files.length){toast("No .idx files found in that selection.");return}
+  removeExample();
+  let ok=0,skipped=[];
+  for(const f of files){
+    $("summary").textContent="Reading "+f.name+"…";
+    await new Promise(r=>setTimeout(r,0));
+    const text=decode(await f.arrayBuffer());
+    if(!looksLikeIdx(text)){skipped.push(f.name);continue}
+    const cat=parseIdx(text,f.name);
+    if(!cat.files.length&&!cat.dirs.length){skipped.push(f.name);continue}
+    applyMarks(cat,await DB.marks(f.name));
+    const i=S.cats.findIndex(c=>c.file===f.name);
+    if(i>=0)S.cats.splice(i,1,cat);else S.cats.push(cat);
+    texts.set(f.name,text);
+    if(persistOn())DB.put(f.name,text);
+    ok++;
+    if(ok===1)go(cat.root);
+  }
+  S.cats.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+  if(skipped.length)toast(`Skipped ${skipped.length} file${skipped.length>1?"s":""} that ${skipped.length>1?"are":"is"} not a readable SuperCat catalog: ${skipped.slice(0,3).join(", ")}${skipped.length>3?"…":""}`);
+  else toast(`Opened ${ok} catalog${ok>1?"s":""}.`);
+  if(!S.dir&&S.cats[0])go(S.cats[0].root);
+  renderTree();if(S.view==="search")runSearch();else renderPane();
+}
+function removeCat(cat){
+  S.cats=S.cats.filter(c=>c!==cat);DB.del(cat.file);texts.delete(cat.file);
+  if(S.dir&&catOf(S.dir)===cat){S.dir=S.cats[0]?S.cats[0].root:null;S.sel=null}
+  if(!S.cats.length)loadExample();
+  renderTree();if(S.view==="search")runSearch();else renderPane();
+}
+function removeExample(){if(S.cats.some(c=>c.example)){S.cats=S.cats.filter(c=>!c.example);if(S.dir&&catOf(S.dir).example)S.dir=null;$("banner").hidden=true}}
+
+/* ---------- mark as deleted ---------- */
+function showDel(){return $("showDel").checked}
+function nodeKey(n){return n.d?"d:"+relPath(n):"f:"+(relPath(n.p)?relPath(n.p)+"\\":"")+n.n}
+function applyMarks(cat,keys){
+  for(const k of keys){
+    const rel=k.slice(2);
+    if(k[0]==="d"){const d=findDir(cat,rel);if(d&&d.p){d.x=true;cat.marks.add(k)}}
+    else{const i=rel.lastIndexOf("\\"),d=findDir(cat,i<0?"":rel.slice(0,i)),n=rel.slice(i+1);
+      const f=d&&d.f.find(x=>x.n===n);if(f){f.x=true;cat.marks.add(k)}}
+  }
+  if(cat.marks.size)recalc(cat);
+}
+function setDeleted(nodes,on,undoable=true){
+  const cats=new Set();
+  for(const n of nodes){if(!!n.x===on)continue;n.x=on;const c=catOf(n.d?n:n.p);cats.add(c);on?c.marks.add(nodeKey(n)):c.marks.delete(nodeKey(n))}
+  for(const c of cats){recalc(c);if(!c.example)DB.putMarks(c.file,[...c.marks])}
+  if(S.dir&&S.dir.dx&&!showDel()){let d=S.dir;while(d.p&&d.dx)d=d.p;S.dir=d}
+  refresh(-2);
+  if(undoable&&nodes.length){
+    const name=nodes.length===1?(nodes[0].n):nodes.length+" items";
+    toast(on?`Marked “${name}” as deleted.`:`Restored “${name}”.`,"Undo",()=>setDeleted(nodes,!on,false));
+  }
+}
+function toggleDel(n){
+  if(!n.x&&n.dx){toast("Its parent folder is marked as deleted. Restore the folder instead.");return}
+  setDeleted([n],!n.x);
+}
+function refresh(scroll){
+  renderTree();
+  if(S.view==="search")runSearch(scroll);
+  else{const st=$("list").scrollTop;renderPane(undefined,true);$("list").scrollTop=st;paint()}
+}
+function restoreAll(cat){
+  const nodes=[];
+  for(const d of cat.dirs)if(d.x)nodes.push(d);
+  for(const f of cat.files)if(f.x)nodes.push(f);
+  setDeleted(nodes,false);
+}
+$("showDel").addEventListener("change",()=>{
+  try{localStorage.setItem("scv-showdel",showDel()?"1":"0")}catch(_){}
+  if(S.dir&&S.dir.dx&&!showDel()){let d=S.dir;while(d.p&&d.dx)d=d.p;S.dir=d}
+  refresh();
+});
+
+/* ---------- navigation ---------- */
+function go(dir,selName){
+  S.dir=dir;S.sel=null;
+  for(let d=dir.p;d;d=d.p)d.open=true;
+  S.view="folder";
+  renderTree();renderPane(selName);
+}
+
+/* ---------- tree ---------- */
+function sortedDirs(d){return d.ds||(d.ds=d.d.slice().sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true,sensitivity:"base"})))}
+function renderTree(){
+  $("catCount").textContent=S.cats.filter(c=>!c.example).length||"";
+  const out=[];
+  for(const cat of S.cats){
+    const r=cat.root,on=S.dir===r;
+    out.push(`<div class="tn cat${on?" on":""}" role="treeitem" aria-expanded="${!!r.open}" data-cat="${S.cats.indexOf(cat)}" data-path="" tabindex="0">`+
+      `<span class="tw">${r.d.length?(r.open?"▾":"▸"):""}</span>${icon("disk")}<span class="lbl" title="${esc(cat.file)}">${esc(cat.name)}</span>`+
+      `<span class="ct">${fmtSize(r.tot)}</span>`+(cat.example?"":`<button class="x" data-rm="${S.cats.indexOf(cat)}" title="Remove from viewer" aria-label="Remove ${esc(cat.name)}">×</button>`)+`</div>`);
+    if(r.open)treeKids(r,1,S.cats.indexOf(cat),out);
+  }
+  $("tree").innerHTML=out.join("");
+}
+function treeKids(d,depth,ci,out){
+  const sd=showDel();
+  for(const c of sortedDirs(d)){
+    if(c.dx&&!sd)continue;
+    const on=S.dir===c;
+    out.push(`<div class="tn${on?" on":""}${c.dx?" del":""}" role="treeitem" aria-expanded="${!!c.open}" data-cat="${ci}" data-path="${esc(relPath(c))}" tabindex="-1" style="padding-left:${depth*14}px">`+
+      `<span class="tw">${c.d.some(x=>sd||!x.dx)?(c.open?"▾":"▸"):""}</span>${icon(c.isArc?"arc":"dir")}<span class="lbl">${esc(c.n)}</span></div>`);
+    if(c.open)treeKids(c,depth+1,ci,out);
+  }
+}
+function findDir(cat,rel){
+  let d=cat.root;if(!rel)return d;
+  for(const part of rel.split("\\")){d=d.d.find(x=>x.n===part);if(!d)return null}
+  return d;
+}
+$("tree").addEventListener("click",e=>{
+  const rm=e.target.closest("[data-rm]");
+  if(rm){e.stopPropagation();removeCat(S.cats[+rm.dataset.rm]);return}
+  const n=e.target.closest(".tn");if(!n)return;
+  const d=findDir(S.cats[+n.dataset.cat],n.dataset.path);if(!d)return;
+  if(e.target.classList.contains("tw")){d.open=!d.open;renderTree();return}
+  if(S.dir===d){d.open=!d.open}else d.open=true;
+  go(d);
+});
+$("tree").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList.contains("tn")){e.preventDefault();e.target.click()}});
+
+/* ---------- pane ---------- */
+const COLS={
+  folder:[["name","Name",""],["size","Size","r"],["date","Modified","r"],["type","Type",""]],
+  search:[["name","Name",""],["folder","Folder",""],["size","Size","r"],["date","Modified","r"]]
+};
+function renderHead(){
+  const v=S.view,ch=$("colhead");
+  ch.className="colhead g-"+v;
+  ch.innerHTML=COLS[v].map(([k,l,c])=>`<button class="${c}" data-sort="${k}"${S.sort.k===k?` aria-sort="${S.sort.d>0?"ascending":"descending"}"`:""}>${l}${S.sort.k===k?(S.sort.d>0?" ↑":" ↓"):""}</button>`).join("")+`<span></span>`;
+}
+$("colhead").addEventListener("click",e=>{
+  const b=e.target.closest("[data-sort]");if(!b)return;
+  const k=b.dataset.sort;S.sort=S.sort.k===k?{k,d:-S.sort.d}:{k,d:k==="size"||k==="date"?-1:1};
+  if(S.view==="search"){sortRows(S.results);renderList()}else renderPane();
+});
+
+function itemSize(it){return it.d?(it.d.isArc?it.d.as:it.d.tot):it.f.s}
+function itemDate(it){return it.d?(it.d.isArc?it.d.at:(it.d.mt||0)):it.f.t}
+function itemName(it){return it.d?it.d.n:it.f.n}
+function itemType(it){return it.d?(it.d.isArc?"Archive":"Folder"):(ext(it.f.n)||"File")}
+function itemFolder(it){return relPath(it.d?it.d.p:it.f.p)}
+function sortRows(rows){
+  const {k,d}=S.sort,coll=new Intl.Collator(undefined,{numeric:true,sensitivity:"base"});
+  const key={name:itemName,size:itemSize,date:itemDate,type:itemType,folder:itemFolder}[k];
+  const num=k==="size"||k==="date";
+  rows.sort((a,b)=>{
+    if(S.view==="folder"){const da=a.d&&!a.d.isArc?0:1,db=b.d&&!b.d.isArc?0:1;if(da!==db)return da-db}
+    const x=key(a),y=key(b);const r=num?(x-y):coll.compare(x,y);
+    return r?r*d:coll.compare(itemName(a),itemName(b));
+  });
+}
+
+function renderPane(selName,keep){
+  renderHead();
+  const d=S.dir;
+  $("banner").hidden=!(d&&catOf(d).example);
+  if(!d){$("crumbs").innerHTML="";$("summary").textContent="";$("hdrBox").innerHTML="";S.rows=[];renderList();return}
+  const cat=catOf(d);
+  // crumbs
+  const chain=[];for(let x=d;x;x=x.p)chain.unshift(x);
+  $("crumbs").innerHTML=(S.q?`<button data-back="1">← Results</button><span class="sep">·</span>`:"")+chain.map((x,i)=>{
+    const label=i===0?cat.name:x.n;
+    return i===chain.length-1?`<span class="here">${esc(label)}</span>`:`<button data-i="${i}">${esc(label)}</button><span class="sep">${esc(cat.sep||"\\")}</span>`;
+  }).join("");
+  $("crumbs").onclick=e=>{if(e.target.closest("[data-back]")){runSearch();return}const b=e.target.closest("button[data-i]");if(b)go(chain[+b.dataset.i])};
+  // summary
+  const sdl=showDel(),vd=d.d.filter(x=>sdl||!x.dx),vf=d.f.filter(x=>sdl||!x.dx);
+  const nd=d.d.filter(x=>!x.dx).length,nf=d.f.filter(x=>!x.dx).length;
+  let sum=`<span><b>${fmtInt(nd)}</b> folder${nd===1?"":"s"}</span><span><b>${fmtInt(nf)}</b> file${nf===1?"":"s"} here</span><span><b>${fmtInt(d.cnt)}</b> files in total</span><span><b>${fmtSize(d.tot)}</b> ${d.isArc?"uncompressed":"in total"}</span>`;
+  if(d.isArc&&d.as>=0)sum+=`<span>archive size <b>${fmtSize(d.as)}</b></span>`;
+  if(!d.p&&cat.maxT)sum+=`<span>files dated <b>${fmtDate(cat.minT)}</b> – <b>${fmtDate(cat.maxT)}</b></span>`;
+  if(!d.p&&cat.header.IndexComments)sum+=`<span class="catnote">Note: ${esc(cat.header.IndexComments)}</span>`;
+  if(d.dx)sum+=`<span class="delnote">This folder is marked as deleted.</span>`;
+  else if(d.nd)sum+=`<span class="delnote">${d.nd} item${d.nd>1?"s":""} here marked as deleted${sdl?"":" (hidden)"}</span>`;
+  $("summary").innerHTML=sum;
+  // header details at catalog root
+  if(!d.p){
+    const h=cat.header,keys=Object.keys(h);
+    $("hdrBox").innerHTML=keys.length?`<details class="hdr"><summary>Catalog details (${esc(cat.file)})</summary><dl>`+
+      keys.map(k=>`<dt>${esc(k)}</dt><dd>${esc(h[k]||"—")}</dd>`).join("")+
+      `<dt>Entries</dt><dd>${fmtInt(cat.files.length)} files, ${fmtInt(cat.dirs.length)} folders${cat.bad?`, ${cat.bad} unreadable lines skipped`:""}</dd>`+
+      `<dt>Marked as deleted</dt><dd>${cat.marks.size?`${fmtInt(cat.marks.size)} item${cat.marks.size>1?"s":""} · <button class="linkbtn" id="restoreAll">Restore all</button>`:"none"}</dd></dl></details>`:"";
+    const ra=$("restoreAll");if(ra)ra.onclick=()=>restoreAll(cat);
+  }else $("hdrBox").innerHTML="";
+  // rows
+  const rows=vd.map(x=>({d:x})).concat(vf.map(f=>({f})));
+  sortRows(rows);S.rows=rows;
+  let selIdx=-1;
+  if(selName){selIdx=rows.findIndex(r=>itemName(r)===selName);if(selIdx>=0)select(rows[selIdx])}
+  else if(keep&&S.sel&&!S.sel.d&&S.sel.p===d&&(sdl||!S.sel.dx))setStatus({f:S.sel});
+  else{S.sel=null;setStatus(null)}
+  if(keep){$("space").style.height=rows.length*RH+"px";return}
+  renderList(selIdx);
+}
+
+/* ---------- virtual list ---------- */
+const RH=30;let raf=0;
+function renderList(scrollTo){
+  const list=$("list"),space=$("space"),rows=S.view==="search"?S.results:S.rows;
+  space.style.height=rows.length*RH+"px";
+  if(scrollTo!==undefined&&scrollTo>=0)list.scrollTop=Math.max(0,scrollTo*RH-list.clientHeight/2);
+  else if(scrollTo!==-2)list.scrollTop=0;
+  paint();
+}
+function paint(){
+  raf=0;
+  const list=$("list"),space=$("space"),rows=S.view==="search"?S.results:S.rows;
+  if(!rows.length){
+    space.style.height="";
+    space.innerHTML=`<div class="empty">${S.view==="search"?(S.q?"No matches.":""):(S.dir?"This folder is empty.":"Open a catalog to start.")}</div>`;return;
+  }
+  const top=list.scrollTop,h=list.clientHeight||600;
+  const a=Math.max(0,Math.floor(top/RH)-10),b=Math.min(rows.length,Math.ceil((top+h)/RH)+10);
+  const g="g-"+S.view,out=[];
+  const hl=S.view==="search"?highlighter():null;
+  for(let i=a;i<b;i++){
+    const it=rows[i],isDir=!!it.d,sel=S.sel===it.ref||S.sel===(it.d||it.f);
+    const kind=isDir?(it.d.isArc?"arc":"dir"):"file";
+    const name=itemName(it);
+    let cells=`<div class="nm">${icon(kind)}<span title="${esc(name)}">${hl?hl(name):esc(name)}</span></div>`;
+    if(S.view==="folder"){
+      cells+=`<div class="r sz">${fmtSize(itemSize(it))}</div><div class="r dt">${fmtDate(itemDate(it))}</div><div class="ty">${esc(itemType(it))}</div>`;
+    }else{
+      const owner=it.d?it.d.p:it.f.p,cat=catOf(owner),fp=showPath(cat,relPath(owner));
+      cells+=`<div class="fo"><span class="chip">${esc(cat.name)}</span>${owner.inArc||owner.isArc?'<span class="chip arc">in archive</span>':""}<span class="p" title="${esc(fp)}">&lrm;${esc(fp||cat.sep||"\\")}&lrm;</span></div>`+
+        `<div class="r sz">${fmtSize(itemSize(it))}</div><div class="r dt">${fmtDate(itemDate(it))}</div>`;
+    }
+    const node=it.d||it.f;
+    const act=node.x?`<button type="button" data-act="1" title="Restore" aria-label="Restore ${esc(name)}"><svg class="ico"><use href="#i-undo"/></svg></button>`
+      :node.dx?"":`<button type="button" data-act="1" title="Mark as deleted" aria-label="Mark ${esc(name)} as deleted"><svg class="ico"><use href="#i-del"/></svg></button>`;
+    cells+=`<div class="act">${act}</div>`;
+    out.push(`<div class="row ${g}${isDir?" d":""}${sel?" sel":""}${node.dx?" del":""}" data-i="${i}" tabindex="0" style="top:${i*RH}px">${cells}</div>`);
+  }
+  space.innerHTML=out.join("");
+}
+$("list").addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(paint)});
+window.addEventListener("resize",()=>{if(!raf)raf=requestAnimationFrame(paint)});
+function rowAt(e){const r=e.target.closest(".row");if(!r)return null;return(S.view==="search"?S.results:S.rows)[+r.dataset.i]}
+$("list").addEventListener("click",e=>{
+  const it=rowAt(e);if(!it)return;
+  if(e.target.closest("[data-act]")){toggleDel(it.d||it.f);return}
+  if(S.view==="folder"){if(it.d){go(it.d);return}select(it);paint();return}
+  // search: folders open, files jump to their folder
+  if(it.d)go(it.d);else go(it.f.p,it.f.n);
+});
+$("list").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&e.target.classList.contains("row")){const it=rowAt(e);if(it){e.preventDefault();e.target.click()}}
+  if(e.key==="Delete"||e.key==="Backspace"){const it=rowAt(e);if(it){e.preventDefault();const i=+e.target.closest(".row").dataset.i;toggleDel(it.d||it.f);
+    const r=$("space").querySelector(`.row[data-i="${Math.min(i,(S.view==="search"?S.results:S.rows).length-1)}"]`);if(r)r.focus()}}
+});
+
+function select(it){S.sel=it.d||it.f;setStatus(it)}
+function setStatus(it){
+  const st=$("status");
+  if(!it){st.innerHTML=`<span>Click a file to see its full original path.</span>`;return}
+  const owner=it.d?it.d.p:it.f.p,cat=catOf(owner);
+  const rel=it.d?relPath(it.d):(relPath(owner)?relPath(owner)+"\\":"")+it.f.n;
+  const full=origPath(cat,rel);
+  const node=it.d||it.f;
+  st.innerHTML=`<code title="${esc(full)}">${esc(full)}</code><button class="btn" id="copyBtn">Copy path</button>`+
+    (node.dx&&!node.x?"":`<button class="btn" id="delBtn">${node.x?"Restore":"Mark as deleted"}</button>`);
+  const db=$("delBtn");if(db)db.onclick=()=>toggleDel(node);
+  $("copyBtn").onclick=()=>{
+    const done=()=>toast("Path copied.");
+    try{navigator.clipboard.writeText(full).then(done,()=>selectText(st.querySelector("code")))}catch(e){selectText(st.querySelector("code"))}
+  };
+}
+function selectText(el){const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);toast("Press ⌘C to copy the selected path.")}
+
+/* ---------- search ---------- */
+let terms=[];
+function buildTerms(q){
+  return q.toLowerCase().split(/\s+/).filter(Boolean).map(t=>{
+    if(/[*?]/.test(t)){const re=new RegExp("^"+t.replace(/[.+^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\?/g,".")+"$");return{re,t}}
+    return{s:t,t};
+  });
+}
+function highlighter(){
+  const subs=terms.filter(x=>x.s).map(x=>x.s);
+  if(!subs.length)return esc;
+  const re=new RegExp("("+subs.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")","gi");
+  return s=>esc(s).replace(re,"<mark>$1</mark>");
+}
+const MAXR=200000;
+function runSearch(scroll){
+  const q=$("q").value.trim();S.q=q;
+  if(!q){if(S.view==="search"){S.view="folder";renderPane()}return}
+  S.view="search";terms=buildTerms(q);
+  const full=$("fullpath").checked,scope=$("scope").value;
+  const test=(nameL,owner)=>{
+    for(const x of terms){
+      if(x.re){if(!x.re.test(nameL))return false}
+      else if(!nameL.includes(x.s)){if(!full)return false;const p=relPathLower(owner);if(!p.includes(x.s))return false}
+    }
+    return true;
+  };
+  const res=[],sdl=showDel();
+  const scanCat=cat=>{
+    for(const d of cat.dirs){if(res.length>=MAXR)return;if((sdl||!d.dx)&&test(d.l,d.p))res.push({d})}
+    for(const f of cat.files){if(res.length>=MAXR)return;if((sdl||!f.dx)&&test(f.l,f.p))res.push({f})}
+  };
+  const scanDir=d=>{
+    const stack=[d];
+    while(stack.length&&res.length<MAXR){const x=stack.pop();
+      for(const f of x.f)if((sdl||!f.dx)&&test(f.l,f.p))res.push({f});
+      for(const c of x.d){if(!sdl&&c.dx)continue;if(test(c.l,c.p))res.push({d:c});stack.push(c)}}
+  };
+  if(scope==="dir"&&S.dir)scanDir(S.dir);
+  else if(scope==="cat"&&S.dir)scanCat(catOf(S.dir));
+  else S.cats.forEach(scanCat);
+  if(S.sort.k==="type")S.sort={k:"name",d:1};
+  sortRows(res);S.results=res;
+  renderHead();
+  const where=scope==="dir"&&S.dir?"in "+(relPath(S.dir)||catOf(S.dir).name):scope==="cat"&&S.dir?"in "+catOf(S.dir).name:`across ${S.cats.length} catalog${S.cats.length>1?"s":""}`;
+  $("crumbs").innerHTML=`<span class="here">Search results</span>`;
+  $("hdrBox").innerHTML="";
+  $("summary").innerHTML=`<span><b>${fmtInt(res.length)}</b>${res.length>=MAXR?"+":""} match${res.length===1?"":"es"} ${esc(where)}</span><span>Click a result to open its folder.</span>`;
+  setStatus(null);renderList(scroll);
+}
+let qT;
+$("q").addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(runSearch,180)});
+$("q").addEventListener("keydown",e=>{if(e.key==="Escape"){$("q").value="";runSearch();if(S.view==="folder")renderPane()}if(e.key==="Enter")runSearch()});
+$("scope").addEventListener("change",runSearch);
+$("fullpath").addEventListener("change",runSearch);
+document.addEventListener("keydown",e=>{if(e.key==="/"&&document.activeElement.tagName!=="INPUT"){e.preventDefault();$("q").focus()}});
+
+/* ---------- file inputs & drag/drop ---------- */
+$("fileIn").addEventListener("change",e=>{addFiles(e.target.files);e.target.value=""});
+$("dirIn").addEventListener("change",e=>{addFiles(e.target.files);e.target.value=""});
+let dragN=0;
+window.addEventListener("dragenter",e=>{if([...e.dataTransfer.types].includes("Files")){dragN++;$("drop").hidden=false}});
+window.addEventListener("dragleave",()=>{if(--dragN<=0){dragN=0;$("drop").hidden=true}});
+window.addEventListener("dragover",e=>e.preventDefault());
+window.addEventListener("drop",e=>{e.preventDefault();dragN=0;$("drop").hidden=true;if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)});
+/* ---------- library file: all catalogs + delete marks in one gzip'd JSON ---------- */
+async function gz(data,mode){
+  const cs=mode==="c"?new CompressionStream("gzip"):new DecompressionStream("gzip");
+  return new Response(new Blob([data]).stream().pipeThrough(cs)).arrayBuffer();
+}
+$("exportLib").addEventListener("click",async()=>{
+  const cats=S.cats.filter(c=>!c.example&&texts.has(c.file));
+  if(!cats.length){toast("Nothing to export yet. Open some .idx files first.");return}
+  $("exportLib").disabled=true;toast("Preparing library file…");
+  try{
+    const lib={format:"supercat-viewer-library",version:1,exported:new Date().toISOString(),
+      catalogs:cats.map(c=>({file:c.file,text:texts.get(c.file),marks:[...c.marks]}))};
+    const json=JSON.stringify(lib);
+    let blob;
+    try{blob=new Blob([await gz(json,"c")],{type:"application/gzip"})}catch(e){blob=new Blob([json],{type:"application/json"})}
+    const d=new Date(),stamp=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download=`SuperCat library ${stamp}.scvlib`;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+    const marks=cats.reduce((n,c)=>n+c.marks.size,0);
+    toast(`Exported ${cats.length} catalog${cats.length>1?"s":""} and ${marks} delete mark${marks===1?"":"s"} (${fmtSize(blob.size)}).`);
+  }catch(e){toast("Export failed: "+e.message)}
+  finally{$("exportLib").disabled=false}
+});
+$("importIn").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    let buf=await f.arrayBuffer();const u=new Uint8Array(buf);
+    if(u[0]===0x1f&&u[1]===0x8b)buf=await gz(buf,"d");
+    const lib=JSON.parse(new TextDecoder().decode(buf));
+    if(lib.format!=="supercat-viewer-library"||!Array.isArray(lib.catalogs))throw new Error("not a SuperCat Viewer library file");
+    removeExample();
+    let n=0;
+    for(const c of lib.catalogs){
+      $("summary").textContent="Loading "+c.file+"…";await new Promise(r=>setTimeout(r,0));
+      const cat=parseIdx(c.text,c.file);applyMarks(cat,c.marks||[]);
+      const i=S.cats.findIndex(x=>x.file===c.file);
+      if(i>=0)S.cats.splice(i,1,cat);else S.cats.push(cat);
+      texts.set(c.file,c.text);
+      if(persistOn())DB.put(c.file,c.text);
+      DB.putMarks(c.file,[...cat.marks]);n++;
+    }
+    S.cats.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+    S.dir=S.cats[0]?S.cats[0].root:null;if(S.dir)S.dir.open=true;S.sel=null;
+    renderTree();if(S.view==="search")runSearch();else renderPane();
+    toast(`Imported ${n} catalog${n>1?"s":""} from ${f.name}.`);
+  }catch(err){toast("Could not import "+f.name+": "+err.message)}
+});
+
+$("persist").addEventListener("change",e=>{
+  try{localStorage.setItem("scv-persist",e.target.checked?"1":"0")}catch(_){}
+  if(e.target.checked){for(const[f,t]of texts)DB.put(f,t);toast("Catalogs will be kept in this browser.")}
+  else{DB.clear();toast("Stored catalogs removed from this browser.")}
+});
+
+/* ---------- example catalog (shown until real files are opened) ---------- */
+const EXAMPLE=`<Disktype CD-ROM
+<Serial 3A1F-0C22
+<Freespace 0 MB
+<Totalspace 681574400 MB
+<Version 4.2
+<Startdir E:\\
+<Subdir True
+<Filetypes *.*
+<Comments False
+<IncludeZipInfo True
+<CalculateCRC False
+<DiskLabel PHOTOS_2003
+E:\\AUTORUN.INF/52/14.03.2003
+E:\\Readme.txt/1830/14.03.2003
+E:\\Photos\\2003-01 Ski Trip\\DSC00012.JPG/1245184/04.01.2003
+E:\\Photos\\2003-01 Ski Trip\\DSC00013.JPG/1198420/04.01.2003
+E:\\Photos\\2003-01 Ski Trip\\DSC00027.JPG/1310977/05.01.2003
+E:\\Photos\\2003-01 Ski Trip\\DSC00031.JPG/1287001/05.01.2003
+E:\\Photos\\2003-02 Jazz Festival\\IMG_0101.JPG/987231/12.02.2003
+E:\\Photos\\2003-02 Jazz Festival\\IMG_0102.JPG/1002771/12.02.2003
+E:\\Photos\\2003-02 Jazz Festival\\IMG_0107.JPG/964410/12.02.2003
+E:\\Photos\\Scans\\Diploma.tif/8421390/30.10.2002
+E:\\Photos\\Scans\\Old family photo.jpg/284112/30.10.2002
+E:\\Projects\\Garden shed\\Plans v3.doc/412672/11.03.2003
+E:\\Projects\\Garden shed\\Planning.mpp/198144/10.03.2003
+E:\\Projects\\Garden shed\\Roof\\Materials.xls/88576/06.03.2003
+E:\\Projects\\Garden shed\\Roof\\Budget.xls/120320/07.03.2003
+E:\\Projects\\Website.zip\\index.htm/4210/22.02.2003>Found in zipfile: Website.zip
+E:\\Projects\\Website.zip\\style.css/1904/22.02.2003>Found in zipfile: Website.zip
+E:\\Projects\\Website.zip\\images/logo.gif/3120/20.02.2003>Found in zipfile: Website.zip
+E:\\Projects\\Website.zip/88211/23.02.2003
+E:\\Software\\Winamp\\winamp291.exe/2483712/18.12.2002
+E:\\Software\\Firefox 0.8\\Firefox Setup 0.8.exe/5242880/09.02.2004
+E:\\Software\\WinZip\\winzip81.exe/1986544/03.07.2002
+E:\\Music\\Playlist.m3u/2210/01.03.2003
+`;
+function loadExample(){const c=parseIdx(EXAMPLE,"Example — Photos CD 2003.idx");c.example=true;c.root.open=true;S.cats=[c];S.dir=c.root}
+
+/* ---------- boot ---------- */
+(async function boot(){
+  try{if(localStorage.getItem("scv-persist")==="0")$("persist").checked=false;if(localStorage.getItem("scv-showdel")==="0")$("showDel").checked=false}catch(_){}
+  await DB.open();
+  const saved=persistOn()?await DB.all():[];
+  for(const r of saved){try{const c=parseIdx(r.text,r.file);applyMarks(c,await DB.marks(r.file));S.cats.push(c);texts.set(r.file,r.text)}catch(e){}}
+  S.cats.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+  if(!S.cats.length)loadExample();
+  S.dir=S.cats[0].root;S.dir.open=true;
+  renderTree();renderPane();
+})();
+</script>
+
+</body>
+</html>

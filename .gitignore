@@ -1,0 +1,7 @@
+# private catalogs and library exports
+*.idx
+!examples/*.idx
+*.part
+*.scvlib
+.DS_Store
+__pycache__/
